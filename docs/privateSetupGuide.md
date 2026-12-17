@@ -1,53 +1,114 @@
-# Toonflow 私人隱密漫劇製作：完整配置指南與效果分析
+# Toonflow 私人隱密漫劇製作：完整配置指南與無審查模型方案
 
-本文件整理 Toonflow 在「**全本地推論、資料不出機、無第三方審查**」架構下的系統需求、VPS 選型、一鍵部署腳本、模型配置與實際效果評估，方便在不同機器拉取專案後直接照步驟執行。
+本文件整理 Toonflow 在「**全本地推論、資料不出機、無內容審查**」架構下的系統需求、平台選型、RunPod 官方 ComfyUI 模板（`ytcmzjtwrl`）與通用 Ubuntu GPU VPS 的部署腳本、無審查模型配置與效果評估，方便在不同機器拉取專案後直接照步驟執行。
 
 ---
 
-## 一、這套配置的效果評估（真實表現與優缺點）
+## 一、無審查全模型配置與效果評估（成人 / 開放 / 暗黑題材適用）
 
-本方案採用 **「Qwen 2.5（劇本分鏡）＋ Animagine XL 3.1（動漫生圖）＋ Wan 2.1 I2V 14B FP8（圖生影片）」** 的純開源組合，整體評價如下：
+本方案採用 **「Qwen 2.5 Abliterated（無審查劇本推理）＋ NoobAI-XL v1.1（無過濾動漫生圖）＋ Wan 2.1 I2V 14B FP8（無審查圖生影片）」** 的純開源組合：
 
-| 環節 | 採用模型 | 實際效果評價 | 限制與進階建議 |
+| 環節 | 採用模型 | 實際效果與無審查特性 | 進階建議 |
 | :--- | :--- | :--- | :--- |
-| **劇本 / 分鏡** | `qwen2.5:14b`（Ollama） | 中文小說改編、對話撰寫、分鏡拆解穩定且流暢。 | 複雜長篇邏輯與細膩度略遜雲端頂級模型（如 Claude）；若顯卡有 48GB+ VRAM，建議改拉 `qwen2.5:32b`。 |
-| **角色 / 場景圖** | `animagine-xl-3.1`（SDXL） | 日系動漫、二次元角色穩定度極高，24GB 顯卡數秒一張，非常適合畫角色三視圖與分鏡底圖。 | 需使用英文標籤式提示詞（Tag-based）效果最佳；若想做寫實或複雜構圖，建議另加 **Flux.1-dev (FP8)**。 |
-| **動態漫影片** | `wan2.1_i2v_480p_14B_fp8` | 開源界目前表現最穩的圖生影片模型之一，人物動作與鏡頭運動自然，適合「先畫關鍵幀 → 再動起來」的漫劇流程。 | 原生 `480p` 畫質偏柔和，建議在 ComfyUI 串接 **2x 超解析度放大（如 RealESRGAN）** 後再輸出；不含自動配音，對白需另搭 TTS（如 CosyVoice / GPT-SoVITS）。 |
-
-**總結**：以**完全私人隱密、無內容審查、可離線運行**為前提，這套組合是目前開源界性價比與成片品質最均衡的方案，搭配 Toonflow 畫布管理分鏡與資產，已足以製作流暢的動態漫劇。
+| **劇本 / 推理** | `huihui_ai/qwen2.5-abliterate:14b`（Ollama） | 透過 Abliteration 移除官方拒絕向量，保留完整中文寫作、小說改編與分鏡拆解能力，對暗黑、成人、戰鬥等題材**不會拒答或說教**。 | 若需要長篇多集設定記憶，可改用 `huihui_ai/qwen2.5-1m-abliterated`。 |
+| **角色 / 場景圖** | `NoobAI-XL-v1.1.safetensors`（SDXL） | 基於 Illustrious-XL 並使用全量 Danbooru / e621 標籤訓練，**沒有安全鎖（Safety Checker）**，對複雜動作、暗黑氛圍與成人向表現力極強。 | 若需要寫實/真人厚塗風格，可另放寫實系 SDXL 底模（如 Pony Realism / Juggernaut XL）至 `ComfyUI/models/checkpoints/`。 |
+| **動態漫影片** | `wan2.1_i2v_480p_14B_fp8_scaled.safetensors` | Comfy-Org 官方優化版開源權重，**無任何雲端內容審查器**，餵入任何關鍵幀圖片皆可直接生成動態影片。 | 原生 `480p` 畫質偏柔和，建議在 ComfyUI 串接 **2x 超解析度放大**；對白配音需另搭本地 TTS（如 CosyVoice / GPT-SoVITS）與 FFmpeg 合成。 |
 
 ---
 
 ## 二、硬體與平台選型建議
 
-### 1. 為什麼無法在入門 Windows 本機純本地跑 AI 模型？
+### 1. 本機入門 Windows 電腦的定位
 若本機為雙核入門 CPU + 8GB RAM + 內建顯卡（無 NVIDIA CUDA）：
-- **可以**安裝並啟動 Toonflow 主程式本身（管理專案、畫布、素材與匯出）。
-- **無法**在該機器本地載入生圖 / 生影片模型，因為 Windows 佔用記憶體後剩餘空間不足，會直接記憶體溢位（OOM）閃退。
+- **可以**安裝並啟動 Toonflow 主程式本身（作為控制端與素材保險箱，將成品保存於本機大容量磁碟）。
+- **無法**在該機器本地載入生圖 / 生影片模型（會直接記憶體溢位 OOM 閃退）。
 
 ### 2. 推薦的 GPU 雲端 / 本地架構
 
 | 方案 | 推薦平台 / 規格 | 隱私度 | 說明 |
 | :--- | :--- | :--- | :--- |
-| **正規 GPU VM**（首選） | **Vultr Cloud GPU**、**Lambda Cloud**、**DigitalOcean GPU**（24GB+ VRAM、Ubuntu 22.04/24.04） | **高** | 正規機房隔離、有獨立防火牆，可 100% 套用下方 `systemd` 與 SSH 隧道腳本。 |
-| **AI 容器雲**（高性價比） | **RunPod（務必選 `Secure Cloud`）**（RTX 4090 24GB + Network Volume） | **中高** | 按時計費便宜、免配額審核；`Secure Cloud` 為合規機房。注意容器內無 `systemd`，改用 `tmux` 啟動背景服務。 |
-| **雙機省錢混合** | **本機 Windows 當工作台 ＋ 雲端 GPU 按需開機** | **高** | 只在要生圖/生影片的 1～2 小時開 GPU 主機，成品存回本機後即清空雲端並關機停費。 |
-| **自組主機** | 自購 **RTX 3090 / 4090（24GB VRAM）** | **最高** | 零月租、100% 物理隔離可控。 |
+| **AI 容器雲（快速開機首選）** | **RunPod（務必選 `Secure Cloud`）**＋ 官方模板 `ytcmzjtwrl`（RTX 4090 24GB + Network Volume） | **中高** | 正規合規機房、按時計費、免配額審核；模板已預裝 ComfyUI 0.46.0 與 CUDA 13.2。注意容器內無 `systemd`，背景服務改用 `nohup` 或 `tmux`。 |
+| **正規 GPU VM** | **Vultr Cloud GPU**、**Lambda Cloud**、**DigitalOcean GPU**（24GB+ VRAM、Ubuntu 22.04/24.04） | **高** | 正規機房隔離、有獨立防火牆，可使用完整 `systemd` 與 SSH 隧道。 |
+| **自組本地主機** | 自購 **RTX 3090 / 4090（24GB VRAM）** | **最高** | 零月租、100% 物理隔離可控。 |
 | **不推薦** | **Google Colab**、**Vast.ai 一般個人節點** | **低** | Colab 有帳號/內容審查且會斷線清空；Vast.ai 非認證節點為個人機主出租，有磁碟偷窺風險。 |
 
 ---
 
-## 三、GPU 主機一鍵安裝與模型下載（Ubuntu）
+## 三、方案 A：RunPod（官方模板 `ytcmzjtwrl`）快速部署
 
-> **開機前防火牆提醒**：在雲端後台的安全組（Firewall）**僅開放 Port `22`（SSH）給你的固定 IP**；絕對不要對外開放 `3000`、`8188`、`11434`。
+### 1. 開 Pod 前的必做設定
+1. **Template**：選擇 **`ComfyUI 0.46.0 - CUDA 13.2 - Template 4.1.1`（ID: `ytcmzjtwrl`）**。
+2. **Cloud Type**：務必選 **Secure Cloud**。
+3. **GPU**：選擇 **RTX 4090（24GB）** 或更高（如 L40S / A40）。
+4. **Storage**：`Container Disk` 建議 30GB+，建議掛載 **Network Volume（120GB～150GB+）** 到 `/workspace`，方便關機後保留模型權重。
+5. **Edit Template → Expose HTTP Ports（隱私關鍵）**：**清空裡面的 `8188`**，只保留 SSH TCP 連線，避免產生無密碼保護的公開 Proxy 網址。
 
-SSH 連進 Ubuntu GPU 主機後，執行以下腳本安裝 **Bun 1.4.3、FFmpeg、Ollama（Qwen 2.5）、ComfyUI、動漫生圖底模、Wan 2.1 影片模型** 與 **Toonflow**：
+### 2. SSH 連入 Pod 後的安裝指令（ComfyUI 已預裝）
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 1. 基礎環境與依賴
+apt-get update && apt-get install -y aria2 ffmpeg git curl unzip
+
+# 確認模板內 ComfyUI 路徑（常見為 /workspace/ComfyUI 或 /ComfyUI）
+COMFY_DIR="/workspace/ComfyUI"
+[ -d "/ComfyUI" ] && [ ! -d "/workspace/ComfyUI" ] && COMFY_DIR="/ComfyUI"
+
+# 1. 下載 NoobAI-XL v1.1 無審查動漫底模
+mkdir -p "$COMFY_DIR/models/checkpoints"
+aria2c -x 8 -s 8 -d "$COMFY_DIR/models/checkpoints" -o NoobAI-XL-v1.1.safetensors \
+  "https://huggingface.co/Laxhar/noobai-XL-1.1/resolve/main/NoobAI-XL-v1.1.safetensors"
+
+# 2. 下載 Wan 2.1 I2V 14B FP8 (Comfy-Org 官方優化版) 與配套組件
+mkdir -p "$COMFY_DIR/models/diffusion_models" "$COMFY_DIR/models/text_encoders" "$COMFY_DIR/models/vae" "$COMFY_DIR/models/clip_vision"
+aria2c -x 8 -s 8 -d "$COMFY_DIR/models/diffusion_models" -o wan2.1_i2v_480p_14B_fp8_scaled.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/main/split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors"
+aria2c -x 8 -s 8 -d "$COMFY_DIR/models/text_encoders" -o umt5_xxl_fp8_e4m3fn_scaled.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+aria2c -x 8 -s 8 -d "$COMFY_DIR/models/vae" -o wan_2.1_vae.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/main/split_files/vae/wan_2.1_vae.safetensors"
+aria2c -x 8 -s 8 -d "$COMFY_DIR/models/clip_vision" -o clip_vision_h.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/main/split_files/clip_vision/clip_vision_h.safetensors"
+
+# 3. 安裝 Ollama 並拉取無審查中文劇本模型
+if ! command -v ollama &> /dev/null; then
+  curl -fsSL https://ollama.com/install.sh | sh
+fi
+nohup ollama serve > /tmp/ollama.log 2>&1 &
+sleep 3
+ollama pull huihui_ai/qwen2.5-abliterate:14b
+
+# 4. 安裝 Bun 1.4.3 與 Toonflow
+if ! command -v bun &> /dev/null; then
+  curl -fsSL https://bun.com/install | bash -s "bun-v1.4.3"
+fi
+export PATH="$HOME/.bun/bin:$PATH"
+
+cd /workspace
+if [ ! -d "Toonflow-app" ]; then
+  git clone https://github.com/ptechao/Toonflow-app.git
+fi
+cd /workspace/Toonflow-app
+bun install --frozen-lockfile
+bun run build:server
+mkdir -p data/workspaces/myProject
+
+# 5. 背景啟動 Toonflow (Port 3000)
+nohup env NODE_ENV=production "$HOME/.bun/bin/bun" run start:server > /tmp/toonflow.log 2>&1 &
+echo "✅ RunPod 環境與無審查模型全部配置完成！"
+```
+
+---
+
+## 四、方案 B：一般 Ubuntu GPU VM（Vultr / Lambda / DigitalOcean）一鍵部署
+
+> **開機前防火牆提醒**：在雲端後台的安全組（Firewall）**僅開放 Port `22`（SSH）給你的固定 IP**；絕對不要對外開放 `3000`、`8188`、`11434`。
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
 sudo apt-get update
 sudo apt-get install -y git curl unzip ffmpeg python3-pip python3-venv aria2
 
@@ -57,14 +118,13 @@ fi
 export PATH="$HOME/.bun/bin:$PATH"
 grep -q 'bun/bin' ~/.bashrc || echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.bashrc
 
-# 2. 部署本地 LLM (Ollama)
+# 1. 安裝 Ollama 與無審查劇本模型
 if ! command -v ollama &> /dev/null; then
   curl -fsSL https://ollama.com/install.sh | sh
 fi
-# 24GB VRAM 選 14b；48GB+ 可改拉 qwen2.5:32b
-ollama pull qwen2.5:14b
+ollama pull huihui_ai/qwen2.5-abliterate:14b
 
-# 3. 部署 ComfyUI 與 ComfyUI-Manager
+# 2. 安裝 ComfyUI
 cd ~
 if [ ! -d "ComfyUI" ]; then
   git clone https://github.com/comfyanonymous/ComfyUI.git
@@ -75,47 +135,33 @@ source venv/bin/activate
 pip install --upgrade pip
 pip install torch torchvision torchaudio --extra-index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
-
-mkdir -p custom_nodes
-cd custom_nodes
-if [ ! -d "ComfyUI-Manager" ]; then
-  git clone https://github.com/ltdrdata/ComfyUI-Manager.git
-fi
+mkdir -p custom_nodes && cd custom_nodes
+[ ! -d "ComfyUI-Manager" ] && git clone https://github.com/ltdrdata/ComfyUI-Manager.git
 deactivate
 
-# 4. 下載漫劇模型權重至 ComfyUI
-# (A) Animagine XL 3.1 動漫生圖底模
-mkdir -p ~/ComfyUI/models/checkpoints
-aria2c -x 8 -s 8 -d ~/ComfyUI/models/checkpoints -o animagine-xl-3.1.safetensors \
-  "https://huggingface.co/cagliostrolab/animagine-xl-3.1/resolve/main/animagine-xl-3.1.safetensors"
-
-# (B) Wan 2.1 I2V 14B 480P FP8 圖生影片模型與配套組件
-mkdir -p ~/ComfyUI/models/diffusion_models ~/ComfyUI/models/text_encoders ~/ComfyUI/models/vae ~/ComfyUI/models/clip_vision
-aria2c -x 8 -s 8 -d ~/ComfyUI/models/diffusion_models -o wan2.1_i2v_480p_14B_fp8_e4m3fn.safetensors \
-  "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_e4m3fn.safetensors"
+# 3. 下載無審查模型權重 (NoobAI-XL v1.1 + Wan 2.1 I2V FP8)
+mkdir -p ~/ComfyUI/models/checkpoints ~/ComfyUI/models/diffusion_models ~/ComfyUI/models/text_encoders ~/ComfyUI/models/vae ~/ComfyUI/models/clip_vision
+aria2c -x 8 -s 8 -d ~/ComfyUI/models/checkpoints -o NoobAI-XL-v1.1.safetensors \
+  "https://huggingface.co/Laxhar/noobai-XL-1.1/resolve/main/NoobAI-XL-v1.1.safetensors"
+aria2c -x 8 -s 8 -d ~/ComfyUI/models/diffusion_models -o wan2.1_i2v_480p_14B_fp8_scaled.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/main/split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors"
 aria2c -x 8 -s 8 -d ~/ComfyUI/models/text_encoders -o umt5_xxl_fp8_e4m3fn_scaled.safetensors \
-  "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+  "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors"
 aria2c -x 8 -s 8 -d ~/ComfyUI/models/vae -o wan_2.1_vae.safetensors \
-  "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors"
+  "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/main/split_files/vae/wan_2.1_vae.safetensors"
 aria2c -x 8 -s 8 -d ~/ComfyUI/models/clip_vision -o clip_vision_h.safetensors \
-  "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/clip_vision/clip_vision_h.safetensors"
+  "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/main/split_files/clip_vision/clip_vision_h.safetensors"
 
-# 5. 部署 Toonflow 平台
+# 4. 部署 Toonflow
 cd ~
-if [ ! -d "Toonflow-app" ]; then
-  git clone https://github.com/ptechao/Toonflow-app.git
-fi
+[ ! -d "Toonflow-app" ] && git clone https://github.com/ptechao/Toonflow-app.git
 cd ~/Toonflow-app
 bun install --frozen-lockfile
 bun run build:server
 mkdir -p data/workspaces/myProject
 ```
 
----
-
-## 四、啟動背景服務與 SSH 加密連線
-
-### 方式 A：完整 Ubuntu VM（Vultr / Lambda / DigitalOcean）使用 `systemd`
+### 建立 `systemd` 常駐服務（僅 VM 適用）
 
 ```bash
 sudo tee /etc/systemd/system/comfyui.service > /dev/null <<EOF
@@ -155,37 +201,35 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now comfyui toonflow
 ```
 
-### 方式 B：容器雲（RunPod Secure Cloud，無 `systemd`）使用 `tmux`
+---
 
+## 五、從自己電腦建立 SSH 加密隧道
+
+在自己電腦的終端機執行（依你的主機替換 IP / Port）：
 ```bash
-tmux new -d -s comfyui "cd ~/ComfyUI && ~/ComfyUI/venv/bin/python main.py --listen 127.0.0.1 --port 8188"
-tmux new -d -s toonflow "cd ~/Toonflow-app && NODE_ENV=production ~/.bun/bin/bun run start:server"
+ssh -N -L 3000:127.0.0.1:3000 -L 8188:127.0.0.1:8188 root@<你的主機_IP> -p <SSH_PORT>
 ```
-
-### 從自己電腦建立加密隧道（不暴露任何服務到公網）
-
-```bash
-ssh -N -L 3000:127.0.0.1:3000 -L 8188:127.0.0.1:8188 root@<你的VPS_IP>
-```
-保持終端機開啟，在自己電腦瀏覽器開啟：
+保持終端機開啟，在自己電腦瀏覽器打開：
 - **Toonflow**：`http://127.0.0.1:3000`
 - **ComfyUI**：`http://127.0.0.1:8188`
 
+> **成品回收提醒**：每次做完一集或片段後，建議透過 `scp` / `rsync` 把產出的素材拉回自己本機硬碟加密保存，再清空雲端 `Toonflow-app/data/` 與 `ComfyUI/output/`。
+
 ---
 
-## 五、Toonflow 介面內的模型對接
+## 六、Toonflow 介面內的無審查模型對接
 
 ### 1. 語言模型（Ollama）
 前往 **設定 → 語言模型 → 添加自訂供應商**：
 - **Provider ID**：`localOllama`
-- **顯示名稱**：`本地 Ollama`
+- **顯示名稱**：`本地 Ollama (無審查)`
 - **API 地址**：`http://127.0.0.1:11434/v1`
 - **API 協議**：`OpenAI` 相容協議
 - **API 金鑰**：**留空**
-- 點擊「獲取模型列表」，選擇 `qwen2.5:14b` 並儲存。
+- 點擊「獲取模型列表」，選擇 **`huihui_ai/qwen2.5-abliterate:14b`** 並儲存。
 
-### 2. 媒體模型（ComfyUI 生圖適配檔）
-前往 **設定 → 媒體模型 → 添加自訂供應商 → 貼上程式碼**，貼入以下完整 `localComfy.ts` 內容並儲存：
+### 2. 媒體模型（ComfyUI 無審查生圖適配檔）
+前往 **設定 → 媒體模型 → 添加自訂供應商 → 貼上程式碼**，貼入以下完整 `localComfy.ts` 內容（已預設使用 `NoobAI-XL-v1.1.safetensors` 且移除 `nsfw` 負面詞過濾）：
 
 ```ts
 type ProviderFormRule = { field: string; value: unknown; [key: string]: unknown };
@@ -245,13 +289,13 @@ function getDimensions(ratio?: string): { width: number; height: number } {
 
 export default {
   id: "localComfy",
-  label: "本地 ComfyUI",
-  version: "2.0.0",
+  label: "本地 ComfyUI (無審查)",
+  version: "2.0.1",
   rules: [] as const satisfies readonly ProviderFormRule[],
   models: [
     {
-      id: "animagine-xl-3.1.safetensors",
-      label: "Animagine XL 3.1 (本地動漫生圖)",
+      id: "NoobAI-XL-v1.1.safetensors",
+      label: "NoobAI-XL v1.1 (無審查動漫生圖)",
       type: "image" as const,
       mode: ["text" as const],
       imageRatios: ["1:1", "16:9", "9:16", "4:3", "3:4"],
@@ -267,8 +311,8 @@ export default {
         class_type: "KSampler",
         inputs: {
           seed,
-          steps: 24,
-          cfg: 7,
+          steps: 26,
+          cfg: 6.5,
           sampler_name: "euler_ancestral",
           scheduler: "normal",
           denoise: 1,
@@ -293,7 +337,7 @@ export default {
       "7": {
         class_type: "CLIPTextEncode",
         inputs: {
-          text: "nsfw, lowres, bad anatomy, bad hands, text, error, missing fingers, worst quality, low quality",
+          text: "lowres, bad anatomy, bad hands, text, error, missing fingers, worst quality, low quality",
           clip: ["4", 1],
         },
       },
