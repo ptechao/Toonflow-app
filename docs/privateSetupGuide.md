@@ -51,21 +51,29 @@
 
 ## 三、方案 A：RunPod（官方模板 `ytcmzjtwrl`）快速部署
 
-### 1. 開 Pod 前的必做設定（A100 80GB 用完即焚配置）
-1. **Template**：選擇 **`ComfyUI 0.46.0 - CUDA 13.2 - Template 4.1.1`（ID: `ytcmzjtwrl`）**。
+### 1. 開 Pod 前的必做設定（雙機分流 / 用完即焚配置）
+1. **Template**：兩台皆可選 **`ComfyUI 0.46.0 - CUDA 13.2 - Template 4.1.1`（ID: `ytcmzjtwrl`）**（開發機若只跑 Ollama 也可用 RunPod 官方 PyTorch / Ubuntu 模板）。
 2. **Cloud Type**：務必選 **Secure Cloud**。
-3. **GPU**：**`1x A100 PCIe`（80GB VRAM · 125 GB RAM · 16 vCPU）**（約 `$2.11/hr`）。
-4. **Storage（無 Volume 用完即焚模式）**：將 **Container Disk** 設為 **`180 GB`**（可容納全部漫劇模型 + 45GB 編碼模型 + 暫存）；結束作業並將成品抓回本機後，直接 **Terminate Pod** 徹底銷毀雲端資料、不留任何殘留。
-5. **Edit Template → Expose HTTP Ports（隱私關鍵）**：**清空裡面的 `8188`**，只保留 SSH TCP 連線，避免產生無密碼保護的公開 Proxy 網址。
+3. **顯卡與磁碟分配（用完即焚無 Volume 模式）**：
+   - **漫劇專用機（日常主力）**：選 **RTX 4090（24GB）** + **Container Disk `100 GB`**（只裝生圖/生影片/劇本模型，時租省一半以上）。
+   - **系統開發專用機（按需開啟）**：選 **A100 80GB**（或 **L40S 48GB**）+ **Container Disk `100 GB`**（只裝 80B-A3B 編碼模型，不浪費空間裝漫劇模型）。
+4. **Edit Template → Expose HTTP Ports（隱私關鍵）**：**清空裡面的 `8188`**，只保留 SSH TCP 連線，避免產生無密碼保護的公開 Proxy 網址。
 
-### 2. SSH 連入 Pod 後一鍵安裝（直接執行 GitHub 腳本）
+### 2. SSH 連入 Pod 後一鍵安裝（依機器用途選一行）
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ptechao/Toonflow-app/master/docs/runpodSetup.sh -o runpodSetup.sh
-bash runpodSetup.sh
+
+# 【漫劇專用機 (RTX 4090)】只裝 NoobAI-XL + Wan 2.1 + qwen2.5-abliterate:14b + Toonflow
+bash runpodSetup.sh comic
+
+# 【頂級開發機 (A100 80GB / L40S)】僅裝 Ollama，並依顯卡自動挑選 Qwen3-Coder-Next Q4_K_M / IQ4_XS
+bash runpodSetup.sh coder
 ```
 
-> 腳本會自動完成：NoobAI-XL v1.1 + Wan 2.1 I2V 14B FP8 + Ollama（`qwen2.5-abliterate:14b` 與 `Huihui-Qwen3-Coder-Next-abliterated:Q4_K_M`）+ Toonflow（Port `3303`）。
+> **雙機同時連線（防 Port 衝突）**：
+> - 漫劇機隧道：`ssh -N -L 3303:127.0.0.1:3303 -L 8188:127.0.0.1:8188 -L 11434:127.0.0.1:11434 root@<漫劇機_IP> -p <PORT>`
+> - 開發機隧道：`ssh -N -L 11435:127.0.0.1:11434 root@<開發機_IP> -p <PORT>`（本機編碼工具填 `http://127.0.0.1:11435/v1`，兩台同時開機也不衝突）
 
 > **成品回收提醒**：因為採用無 Volume 用完即焚模式，**每次 Terminate Pod 前務必透過 `scp` 或瀏覽器將產出的圖片/影片與 `Toonflow-app/data/` 存回本機 `D:` 槽**。
 
