@@ -20,7 +20,9 @@
 
 | 類別 | 檔案名稱 | 大小 | 來源倉庫（Hugging Face） | ComfyUI / LLM 目標路徑 |
 | :--- | :--- | :--- | :--- | :--- |
-| **LLM 劇本推理** | `Qwen2.5-14B-Instruct-abliterated-v2.Q4_K_M.gguf` | `8.37 GB` | `mradermacher/Qwen2.5-14B-Instruct-abliterated-v2-GGUF` | 本機 GGUF 備份（雲端建議用 Ollama `huihui_ai/qwen2.5-abliterate:14b`） |
+| **LLM 頂級系統編碼 (A100 80GB)** | `Huihui-Qwen3-Coder-Next-abliterated.Q4_K_M.gguf` | `45.16 GB` | `mradermacher/Huihui-Qwen3-Coder-Next-abliterated-GGUF` | Ollama (`hf.co/mradermacher/Huihui-Qwen3-Coder-Next-abliterated-GGUF:Q4_K_M`) |
+| **LLM 編碼備選 (24GB 4090)** | `Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.Q4_K_M.gguf` | `17.28 GB` | `mradermacher/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated-GGUF` | Ollama (`huihui_ai/qwen3-coder-abliterated`) |
+| **LLM 劇本推理** | `Qwen2.5-14B-Instruct-abliterated-v2.Q4_K_M.gguf` | `8.37 GB` | `mradermacher/Qwen2.5-14B-Instruct-abliterated-v2-GGUF` | Ollama (`huihui_ai/qwen2.5-abliterate:14b`) |
 | **動漫生圖底模** | `NoobAI-XL-v1.1.safetensors` | `6.62 GB` | `Laxhar/noobai-XL-1.1` | `ComfyUI/models/checkpoints/` |
 | **圖生影片主模型** | `wan2.1_i2v_480p_14B_fp8_scaled.safetensors` | `15.27 GB` | `Comfy-Org/Wan-2.1` | `ComfyUI/models/diffusion_models/` |
 | **影片文字編碼器** | `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `6.27 GB` | `Comfy-Org/Wan-2.1` | `ComfyUI/models/text_encoders/` |
@@ -49,12 +51,23 @@
 
 ## 三、方案 A：RunPod（官方模板 `ytcmzjtwrl`）快速部署
 
-### 1. 開 Pod 前的必做設定
+### 1. 開 Pod 前的必做設定（A100 80GB 用完即焚配置）
 1. **Template**：選擇 **`ComfyUI 0.46.0 - CUDA 13.2 - Template 4.1.1`（ID: `ytcmzjtwrl`）**。
 2. **Cloud Type**：務必選 **Secure Cloud**。
-3. **GPU**：選擇 **RTX 4090（24GB）** 或更高（如 L40S / A40）。
-4. **Storage**：`Container Disk` 建議 30GB+，建議掛載 **Network Volume（120GB～150GB+）** 到 `/workspace`，方便關機後保留模型權重。
+3. **GPU**：**`1x A100 PCIe`（80GB VRAM · 125 GB RAM · 16 vCPU）**（約 `$2.11/hr`）。
+4. **Storage（無 Volume 用完即焚模式）**：將 **Container Disk** 設為 **`180 GB`**（可容納全部漫劇模型 + 45GB 編碼模型 + 暫存）；結束作業並將成品抓回本機後，直接 **Terminate Pod** 徹底銷毀雲端資料、不留任何殘留。
 5. **Edit Template → Expose HTTP Ports（隱私關鍵）**：**清空裡面的 `8188`**，只保留 SSH TCP 連線，避免產生無密碼保護的公開 Proxy 網址。
+
+### 2. SSH 連入 Pod 後一鍵安裝（直接執行 GitHub 腳本）
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ptechao/Toonflow-app/master/docs/runpodSetup.sh -o runpodSetup.sh
+bash runpodSetup.sh
+```
+
+> 腳本會自動完成：NoobAI-XL v1.1 + Wan 2.1 I2V 14B FP8 + Ollama（`qwen2.5-abliterate:14b` 與 `Huihui-Qwen3-Coder-Next-abliterated:Q4_K_M`）+ Toonflow（Port `3303`）。
+
+> **成品回收提醒**：因為採用無 Volume 用完即焚模式，**每次 Terminate Pod 前務必透過 `scp` 或瀏覽器將產出的圖片/影片與 `Toonflow-app/data/` 存回本機 `D:` 槽**。
 
 ### 2. SSH 連入 Pod 後的安裝指令（ComfyUI 已預裝）
 
