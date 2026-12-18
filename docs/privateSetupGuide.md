@@ -14,6 +14,19 @@
 | **角色 / 場景圖** | `NoobAI-XL-v1.1.safetensors`（SDXL） | 基於 Illustrious-XL 並使用全量 Danbooru / e621 標籤訓練，**沒有安全鎖（Safety Checker）**，對複雜動作、暗黑氛圍與成人向表現力極強。 | 若需要寫實/真人厚塗風格，可另放寫實系 SDXL 底模（如 Pony Realism / Juggernaut XL）至 `ComfyUI/models/checkpoints/`。 |
 | **動態漫影片** | `wan2.1_i2v_480p_14B_fp8_scaled.safetensors` | Comfy-Org 官方優化版開源權重，**無任何雲端內容審查器**，餵入任何關鍵幀圖片皆可直接生成動態影片。 | 原生 `480p` 畫質偏柔和，建議在 ComfyUI 串接 **2x 超解析度放大**；對白配音需另搭本地 TTS（如 CosyVoice / GPT-SoVITS）與 FFmpeg 合成。 |
 
+### 模型檔案與本機備份清單（總計約 `37.95 GB`）
+
+若需在本機（例如 `D:\aiModelsBackup\`）預先保存或日後離線部署，對應檔案、實際大小與目標路徑如下：
+
+| 類別 | 檔案名稱 | 大小 | 來源倉庫（Hugging Face） | ComfyUI / LLM 目標路徑 |
+| :--- | :--- | :--- | :--- | :--- |
+| **LLM 劇本推理** | `Qwen2.5-14B-Instruct-abliterated-v2.Q4_K_M.gguf` | `8.37 GB` | `mradermacher/Qwen2.5-14B-Instruct-abliterated-v2-GGUF` | 本機 GGUF 備份（雲端建議用 Ollama `huihui_ai/qwen2.5-abliterate:14b`） |
+| **動漫生圖底模** | `NoobAI-XL-v1.1.safetensors` | `6.62 GB` | `Laxhar/noobai-XL-1.1` | `ComfyUI/models/checkpoints/` |
+| **圖生影片主模型** | `wan2.1_i2v_480p_14B_fp8_scaled.safetensors` | `15.27 GB` | `Comfy-Org/Wan-2.1` | `ComfyUI/models/diffusion_models/` |
+| **影片文字編碼器** | `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `6.27 GB` | `Comfy-Org/Wan-2.1` | `ComfyUI/models/text_encoders/` |
+| **影片視覺編碼器** | `clip_vision_h.safetensors` | `1.18 GB` | `Comfy-Org/Wan-2.1` | `ComfyUI/models/clip_vision/` |
+| **影片 VAE** | `wan_2.1_vae.safetensors` | `0.24 GB` | `Comfy-Org/Wan-2.1` | `ComfyUI/models/vae/` |
+
 ---
 
 ## 二、硬體與平台選型建議
@@ -210,7 +223,7 @@ sudo systemctl enable --now comfyui toonflow
 ssh -N -L 3000:127.0.0.1:3000 -L 8188:127.0.0.1:8188 root@<你的主機_IP> -p <SSH_PORT>
 ```
 保持終端機開啟，在自己電腦瀏覽器打開：
-- **Toonflow**：`http://127.0.0.1:3000`
+- **Toonflow**：`http://127.0.0.1:3000`（預設免帳密直接進入；若 `3000` 端口被佔用，可在啟動前設定環境變數 `TOONFLOW_SERVER_PORT=3303`，SSH 隧道與瀏覽器同步改為 `3303` 即可）
 - **ComfyUI**：`http://127.0.0.1:8188`
 
 > **成品回收提醒**：每次做完一集或片段後，建議透過 `scp` / `rsync` 把產出的素材拉回自己本機硬碟加密保存，再清空雲端 `Toonflow-app/data/` 與 `ComfyUI/output/`。
