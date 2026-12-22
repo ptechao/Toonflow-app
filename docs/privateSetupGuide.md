@@ -464,8 +464,14 @@ export default {
 若該台 Windows 主機放在家裡分享器後方（無固定公網 IP），**請勿使用無密碼保護的公開 Tunnel（如 `trycloudflare.com` / `ngrok`）**，建議使用 **Tailscale** 建立端對端加密的私人虛擬區網：
 
 1. **安裝並登入 Tailscale**：在「家裡大記憶體主機」與「隨身筆電 / 外部電腦」都安裝 Tailscale 並登入同一帳號，取得家裡主機的 Tailscale 虛擬 IP（例如 `100.64.1.10`）。
-2. **綁定 Tailscale IP（僅限自己裝置存取）**：編輯 `startCoder_IQ4_XS.bat`（或 `Q4_K_M`），將 `--host 127.0.0.1` 改為 `--host 100.64.1.10`（換成你的 Tailscale IP），並在 Windows 防火牆允許 `llama-server.exe` 或 Port `11435` 通訊。
-3. **電源設定**：將家裡主機的 Windows「電源與睡眠 → 睡眠」設為 **永不**，避免出門後主機休眠斷線。
-4. **外部電腦連線**：在隨身電腦的 Roo Code / OpenCode 將 Base URL 改填為 `http://100.64.1.10:11435/v1`，即可在任何地方安全加密直連家裡主機（完全不暴露公開網址）。
+2. **綁定 Tailscale IP（僅限自己裝置存取）**：編輯 `startCoder_IQ4_XS.bat`（或 `Q4_K_M`），將 `--host 127.0.0.1` 改為 `--host 100.64.1.10`（換成你的 Tailscale IP）。
+3. **Windows 防火牆放行 Port `11435`（僅允許 Tailscale 網段連入）**：
+   - 以**系統管理員身分**打開 PowerShell 執行以下指令（只放行 Tailscale `100.64.0.0/10` 網段連入 `11435`，家裡其他設備仍無法存取）：
+     ```powershell
+     New-NetFirewallRule -DisplayName "LlamaCoder Tailscale 11435" -Direction Inbound -Protocol TCP -LocalPort 11435 -RemoteAddress 100.64.0.0/10 -Action Allow
+     ```
+   - 或手動於「Windows Defender 防火牆 → 進階設定 → 輸入規則 → 新增規則」中放行 TCP Port `11435`（或在初次啟動 `llama-server.exe` 跳出安全性警訊時勾選允許私人網路通訊）。
+4. **電源設定**：將家裡主機的 Windows「電源與睡眠 → 睡眠」設為 **永不**，避免出門後主機休眠斷線。
+5. **外部電腦連線**：在隨身電腦的 Roo Code / OpenCode 將 Base URL 改填為 `http://100.64.1.10:11435/v1`，即可在任何地方安全加密直連家裡主機（完全不暴露公開網址）。
 
 
