@@ -459,3 +459,13 @@ export default {
    - 高精度試跑版：`D:\aiCoder\startCoder_Q4_K_M.bat`（上下文 `16384` 以節省記憶體）
 3. 在 **Roo Code / OpenCode** 選擇 `OpenAI Compatible`，Base URL 填 `http://127.0.0.1:11435/v1`，Model ID 填 `qwen3-coder-next` 即可使用（純 CPU/混合模式讀大檔首次思考約 1～3 分鐘，建議將請求 Timeout 調高）。
 
+### 家用分享器後方遠端連線（使用 Tailscale 加密穿透）
+
+若該台 Windows 主機放在家裡分享器後方（無固定公網 IP），**請勿使用無密碼保護的公開 Tunnel（如 `trycloudflare.com` / `ngrok`）**，建議使用 **Tailscale** 建立端對端加密的私人虛擬區網：
+
+1. **安裝並登入 Tailscale**：在「家裡大記憶體主機」與「隨身筆電 / 外部電腦」都安裝 Tailscale 並登入同一帳號，取得家裡主機的 Tailscale 虛擬 IP（例如 `100.64.1.10`）。
+2. **綁定 Tailscale IP（僅限自己裝置存取）**：編輯 `startCoder_IQ4_XS.bat`（或 `Q4_K_M`），將 `--host 127.0.0.1` 改為 `--host 100.64.1.10`（換成你的 Tailscale IP），並在 Windows 防火牆允許 `llama-server.exe` 或 Port `11435` 通訊。
+3. **電源設定**：將家裡主機的 Windows「電源與睡眠 → 睡眠」設為 **永不**，避免出門後主機休眠斷線。
+4. **外部電腦連線**：在隨身電腦的 Roo Code / OpenCode 將 Base URL 改填為 `http://100.64.1.10:11435/v1`，即可在任何地方安全加密直連家裡主機（完全不暴露公開網址）。
+
+
