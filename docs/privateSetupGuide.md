@@ -442,4 +442,18 @@ export default {
 };
 ```
 
-> **補充**：在 `http://127.0.0.1:8188`（ComfyUI）把 Wan 2.1 I2V 工作流跑通後，開啟設定內的 **Dev Mode** 並點擊 **Save (API Format)** 匯出 `workflow_api.json`，即可貼給 Toonflow 內建的媒體模型接入助手自動擴充 `generateVideo` 方法。
+---
+
+## 七、Windows 大記憶體主機（免 RunPod 替代頂級開發機）
+
+若本機或備用 Windows 主機擁有 **64GB+ 可用記憶體**（如 `i7-8700K` + `64GB/96GB RAM` + `AMD RX 570 8GB`），即使沒有 NVIDIA 顯卡，也能透過 `llama.cpp`（Vulkan + CPU 混合模式）直接在本機離線運行 `Qwen3-Coder-Next-abliterated`（80B-A3B）：
+
+1. 在該台 Windows 電腦打開 **PowerShell**（**不需先裝 Git**），執行以下兩行自動下載並安裝（支援斷點續傳）：
+   ```powershell
+   curl.exe -L -o windowsCoderSetup.ps1 "https://raw.githubusercontent.com/ptechao/Toonflow-app/master/docs/windowsCoderSetup.ps1"
+   powershell -ExecutionPolicy Bypass -File .\windowsCoderSetup.ps1
+   ```
+   > 預設會安裝於 `D:\aiCoder`（無 `D:` 槽則改為 `C:\aiCoder`），可用記憶體 `64GB` 自動選用 `IQ4_XS`（`40.15 GB`）、`80GB+` 自動選用 `Q4_K_M`（`45.16 GB`）。
+2. 安裝完成後雙擊 `D:\aiCoder\startCoder.bat` 啟動服務。
+3. 在 **Roo Code / OpenCode** 選擇 `OpenAI Compatible`，Base URL 填 `http://127.0.0.1:11435/v1`，Model ID 填 `qwen3-coder-next` 即可使用（純 CPU/混合模式讀大檔首次思考約 1～3 分鐘，建議將請求 Timeout 調高）。
+
