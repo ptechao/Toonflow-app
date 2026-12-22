@@ -1,7 +1,9 @@
-﻿param(
+param(
   [string]$BaseDir = $(if (Test-Path "D:\") { "D:\aiCoder" } else { "C:\aiCoder" }),
   [int]$Port = 11435,
-  [int]$GpuLayers = 8
+  [int]$GpuLayers = 8,
+  [ValidateSet("both", "iq4", "q4")]
+  [string]$ModelChoice = "both"
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,20 +11,7 @@ $ErrorActionPreference = "Stop"
 Write-Host "==> 準備在 $BaseDir 安裝無審查頂級編碼環境 (Qwen3-Coder-Next-abliterated)" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path "$BaseDir\llama", "$BaseDir\models" | Out-Null
 
-# 1. 檢查記憶體決定量化版本 (64GB 可用選 IQ4_XS 40.15GB；96GB+ 可用選 Q4_K_M 45.16GB)
-$osMem = Get-CimInstance Win32_OperatingSystem
-$visibleMemGB = [math]::Round($osMem.TotalVisibleMemorySize / 1MB, 1)
-if ($visibleMemGB -ge 80) {
-  $modelFile = "Huihui-Qwen3-Coder-Next-abliterated.Q4_K_M.gguf"
-} else {
-  $modelFile = "Huihui-Qwen3-Coder-Next-abliterated.IQ4_XS.gguf"
-}
-$modelUrl = "https://huggingface.co/mradermacher/Huihui-Qwen3-Coder-Next-abliterated-GGUF/resolve/main/$modelFile"
-$modelPath = Join-Path "$BaseDir\models" $modelFile
-
-Write-Host "==> 偵測到系統可用記憶體: ${visibleMemGB} GB，自動選用模型: $modelFile" -ForegroundColor Green
-
-# 2. 下載最新 llama.cpp Windows Vulkan 版 (支援 AMD RX 570 等 Vulkan 顯卡與 CPU 混合加速)
+# 1. 下載最新 llama.cpp Windows Vulkan 版 (支援 AMD RX 570 等 Vulkan 顯卡與 CPU 混合加速)
 $llamaExe = Join-Path "$BaseDir\llama" "llama-server.exe"
 if (-not (Test-Path $llamaExe)) {
   Write-Host "==> 正在查詢並下載最新 llama.cpp Windows Vulkan 版..."
@@ -43,36 +32,48 @@ if (-not (Test-Path $llamaExe)) {
   }
 }
 
-# 3. 斷點續傳下載模型檔 (約 40.15 GB / 45.16 GB)
-Write-Host "==> 開始下載模型（支援斷點續傳，中斷可重跑此腳本繼續）：$modelFile"
-curl.exe -C - -L -o $modelPath $modelUrl
+function Install-ModelVariant {
+  param(
+    [string]$ModelFile,
+    [string]$BatName,
+    [int]$CtxSize,
+    [string]$Desc
+  )
+  $modelUrl = "https://huggingface.co/mradermacher/Huihui-Qwen3-Coder-Next-abliterated-GGUF/resolve/main/$ModelFile"
+  $modelPath = Join-Path "$BaseDir\models" $ModelFile
+  $batPath = Join-Path $BaseDir $BatName
 
-# 4. 產生一鍵啟動腳本 startCoder.bat
-$batPath = Join-Path $BaseDir "startCoder.bat"
-$batContent = @"
+  Write-Host "==> 正在下載 ($Desc)：$ModelFile" -ForegroundColor Green
+  curl.exe -C - -L -o $modelPath $modelUrl
+
+  $batContent = @"
 @echo off
 chcp 65001 >nul
-echo 正在啟動無審查頂級開發模型 (Port: $Port)...
+echo 正在啟動 $Desc (Port: $Port, Ctx: $CtxSize)...
 echo 若啟動時顯卡報錯，請將此檔內的 -ngl $GpuLayers 改為 -ngl 0（純 CPU 模式）
 "$BaseDir\llama\llama-server.exe" ^
   -m "$modelPath" ^
   --host 127.0.0.1 ^
   --port $Port ^
-  --ctx-size 32768 ^
+  --ctx-size $CtxSize ^
   --threads 6 ^
   -ngl $GpuLayers ^
   --jinja ^
   --alias qwen3-coder-next
 pause
 "@
-Set-Content -Path $batPath -Value $batContent -Encoding UTF8
+  Set-Content -Path $batPath -Value $batContent -Encoding UTF8
+}
+
+if ($ModelChoice -eq "both" -or $ModelChoice -eq "iq4") {
+  Install-ModelVariant -ModelFile "Huihui-Qwen3-Coder-Next-abliterated.IQ4_XS.gguf" -BatName "startCoder_IQ4_XS.bat" -CtxSize 32768 -Desc "IQ4_XS 日常穩跑版 (40.15 GB)"
+}
+if ($ModelChoice -eq "both" -or $ModelChoice -eq "q4") {
+  Install-ModelVariant -ModelFile "Huihui-Qwen3-Coder-Next-abliterated.Q4_K_M.gguf" -BatName "startCoder_Q4_K_M.bat" -CtxSize 16384 -Desc "Q4_K_M 高精度版 (45.16 GB)"
+}
 
 Write-Host ""
-Write-Host "✅ 全部安裝完成！" -ForegroundColor Green
-Write-Host "1. 雙擊執行啟動模型：$batPath"
-Write-Host "2. 在 Roo Code / OpenCode 設定："
-Write-Host "   - API Provider : OpenAI Compatible"
-Write-Host "   - Base URL     : http://127.0.0.1:$Port/v1"
-Write-Host "   - API Key      : local"
-Write-Host "   - Model ID     : qwen3-coder-next"
-Write-Host "   - Timeout      : 建議調高（純 CPU/混合模式讀檔需 1~3 分鐘）"
+Write-Host "✅ 全部安裝完成！兩支啟動檔共用同一個 Port ($Port) 與 Model ID (qwen3-coder-next)，切換免改設定：" -ForegroundColor Green
+if (Test-Path "$BaseDir\startCoder_IQ4_XS.bat") { Write-Host "  - 日常穩跑版：$BaseDir\startCoder_IQ4_XS.bat" }
+if (Test-Path "$BaseDir\startCoder_Q4_K_M.bat") { Write-Host "  - 高精度版  ：$BaseDir\startCoder_Q4_K_M.bat" }
+Write-Host "Roo Code / OpenCode 填法：OpenAI Compatible | http://127.0.0.1:$Port/v1 | qwen3-coder-next"

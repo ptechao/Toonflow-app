@@ -453,7 +453,9 @@ export default {
    curl.exe -L -o windowsCoderSetup.ps1 "https://raw.githubusercontent.com/ptechao/Toonflow-app/master/docs/windowsCoderSetup.ps1"
    powershell -ExecutionPolicy Bypass -File .\windowsCoderSetup.ps1
    ```
-   > 預設會安裝於 `D:\aiCoder`（無 `D:` 槽則改為 `C:\aiCoder`），可用記憶體 `64GB` 自動選用 `IQ4_XS`（`40.15 GB`）、`80GB+` 自動選用 `Q4_K_M`（`45.16 GB`）。
-2. 安裝完成後雙擊 `D:\aiCoder\startCoder.bat` 啟動服務。
+   > 預設會安裝於 `D:\aiCoder`（無 `D:` 槽則改為 `C:\aiCoder`），並一次下載 **`IQ4_XS`（`40.15 GB`）** 與 **`Q4_K_M`（`45.16 GB`）** 兩個版本（需預留約 95GB 空間；若只想裝單一版本可加上 `-ModelChoice iq4` 或 `-ModelChoice q4`）。
+2. 安裝完成後依需求雙擊對應的啟動檔即可無縫切換（共用 Port `11435` 與模型別名，Roo Code 免改設定）：
+   - 日常穩跑版：`D:\aiCoder\startCoder_IQ4_XS.bat`（上下文 `32768`）
+   - 高精度試跑版：`D:\aiCoder\startCoder_Q4_K_M.bat`（上下文 `16384` 以節省記憶體）
 3. 在 **Roo Code / OpenCode** 選擇 `OpenAI Compatible`，Base URL 填 `http://127.0.0.1:11435/v1`，Model ID 填 `qwen3-coder-next` 即可使用（純 CPU/混合模式讀大檔首次思考約 1～3 分鐘，建議將請求 Timeout 調高）。
 
