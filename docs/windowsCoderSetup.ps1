@@ -8,16 +8,16 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "==> 準備在 $BaseDir 安裝無審查頂級編碼環境 (Qwen3-Coder-Next-abliterated)" -ForegroundColor Cyan
+Write-Host "==> Setting up uncensored coding environment in $BaseDir (Qwen3-Coder-Next-abliterated)" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path "$BaseDir\llama", "$BaseDir\models" | Out-Null
 
-# 1. 下載最新 llama.cpp Windows Vulkan 版 (支援 AMD RX 570 等 Vulkan 顯卡與 CPU 混合加速)
+# 1. Download latest llama.cpp Windows Vulkan release (supports AMD RX 570 Vulkan + CPU hybrid)
 $llamaExe = Join-Path "$BaseDir\llama" "llama-server.exe"
 if (-not (Test-Path $llamaExe)) {
-  Write-Host "==> 正在查詢並下載最新 llama.cpp Windows Vulkan 版..."
+  Write-Host "==> Fetching latest llama.cpp Windows Vulkan release..."
   $release = (Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=1")[0]
   $asset = $release.assets | Where-Object { $_.name -like "llama-*-bin-win-vulkan-x64.zip" } | Select-Object -First 1
-  if (-not $asset) { throw "找不到 Windows Vulkan 版本壓縮檔" }
+  if (-not $asset) { throw "Cannot find Windows Vulkan release archive." }
 
   $zipPath = Join-Path $BaseDir $asset.name
   curl.exe -C - -L -o $zipPath $asset.browser_download_url
@@ -43,37 +43,36 @@ function Install-ModelVariant {
   $modelPath = Join-Path "$BaseDir\models" $ModelFile
   $batPath = Join-Path $BaseDir $BatName
 
-  Write-Host "==> 正在下載 ($Desc)：$ModelFile" -ForegroundColor Green
+  Write-Host "==> Downloading ($Desc): $ModelFile" -ForegroundColor Green
   curl.exe -C - -L -o $modelPath $modelUrl
 
-  $batContent = @"
-@echo off
-chcp 65001 >nul
-echo 正在啟動 $Desc (Port: $Port, Ctx: $CtxSize)...
-echo 若啟動時顯卡報錯，請將此檔內的 -ngl $GpuLayers 改為 -ngl 0（純 CPU 模式）
-"$BaseDir\llama\llama-server.exe" ^
-  -m "$modelPath" ^
-  --host 127.0.0.1 ^
-  --port $Port ^
-  --ctx-size $CtxSize ^
-  --threads 6 ^
-  -ngl $GpuLayers ^
-  --jinja ^
-  --alias qwen3-coder-next
-pause
-"@
-  Set-Content -Path $batPath -Value $batContent -Encoding UTF8
+  $batLines = @(
+    "@echo off",
+    "echo Starting $Desc (Port: $Port, Ctx: $CtxSize)...",
+    "echo If GPU fails on startup, change -ngl $GpuLayers to -ngl 0 for CPU-only mode.",
+    "`"$BaseDir\llama\llama-server.exe`" ^",
+    "  -m `"$modelPath`" ^",
+    "  --host 127.0.0.1 ^",
+    "  --port $Port ^",
+    "  --ctx-size $CtxSize ^",
+    "  --threads 6 ^",
+    "  -ngl $GpuLayers ^",
+    "  --jinja ^",
+    "  --alias qwen3-coder-next",
+    "pause"
+  )
+  Set-Content -Path $batPath -Value $batLines -Encoding ASCII
 }
 
 if ($ModelChoice -eq "both" -or $ModelChoice -eq "iq4") {
-  Install-ModelVariant -ModelFile "Huihui-Qwen3-Coder-Next-abliterated.IQ4_XS.gguf" -BatName "startCoder_IQ4_XS.bat" -CtxSize 32768 -Desc "IQ4_XS 日常穩跑版 (40.15 GB)"
+  Install-ModelVariant -ModelFile "Huihui-Qwen3-Coder-Next-abliterated.IQ4_XS.gguf" -BatName "startCoder_IQ4_XS.bat" -CtxSize 32768 -Desc "IQ4_XS Stable (40.15 GB)"
 }
 if ($ModelChoice -eq "both" -or $ModelChoice -eq "q4") {
-  Install-ModelVariant -ModelFile "Huihui-Qwen3-Coder-Next-abliterated.Q4_K_M.gguf" -BatName "startCoder_Q4_K_M.bat" -CtxSize 16384 -Desc "Q4_K_M 高精度版 (45.16 GB)"
+  Install-ModelVariant -ModelFile "Huihui-Qwen3-Coder-Next-abliterated.Q4_K_M.gguf" -BatName "startCoder_Q4_K_M.bat" -CtxSize 16384 -Desc "Q4_K_M High Precision (45.16 GB)"
 }
 
 Write-Host ""
-Write-Host "✅ 全部安裝完成！兩支啟動檔共用同一個 Port ($Port) 與 Model ID (qwen3-coder-next)，切換免改設定：" -ForegroundColor Green
-if (Test-Path "$BaseDir\startCoder_IQ4_XS.bat") { Write-Host "  - 日常穩跑版：$BaseDir\startCoder_IQ4_XS.bat" }
-if (Test-Path "$BaseDir\startCoder_Q4_K_M.bat") { Write-Host "  - 高精度版  ：$BaseDir\startCoder_Q4_K_M.bat" }
-Write-Host "Roo Code / OpenCode 填法：OpenAI Compatible | http://127.0.0.1:$Port/v1 | qwen3-coder-next"
+Write-Host "Setup complete! Both launchers share Port $Port and Model ID 'qwen3-coder-next':" -ForegroundColor Green
+if (Test-Path "$BaseDir\startCoder_IQ4_XS.bat") { Write-Host "  - Stable        : $BaseDir\startCoder_IQ4_XS.bat" }
+if (Test-Path "$BaseDir\startCoder_Q4_K_M.bat") { Write-Host "  - High Precision: $BaseDir\startCoder_Q4_K_M.bat" }
+Write-Host "Roo Code / OpenCode: OpenAI Compatible | http://127.0.0.1:$Port/v1 | qwen3-coder-next"
