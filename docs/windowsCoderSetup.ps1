@@ -11,6 +11,26 @@ $ErrorActionPreference = "Stop"
 Write-Host "==> Setting up uncensored coding environment in $BaseDir (Qwen3-Coder-Next-abliterated)" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path "$BaseDir\llama", "$BaseDir\models" | Out-Null
 
+function Invoke-ResumableDownload {
+  param(
+    [string]$Url,
+    [string]$OutFile,
+    [string]$Label
+  )
+  $attempt = 0
+  while ($true) {
+    $attempt++
+    Write-Host "==> Downloading $Label (attempt #$attempt)..." -ForegroundColor Green
+    & curl.exe -C - -L --connect-timeout 30 --speed-limit 10240 --speed-time 30 -o $OutFile $Url
+    if ($LASTEXITCODE -eq 0) {
+      Write-Host "==> Finished downloading $Label." -ForegroundColor Cyan
+      break
+    }
+    Write-Warning "Download interrupted (curl exit code: $LASTEXITCODE). Retrying from breakpoint in 5s..."
+    Start-Sleep -Seconds 5
+  }
+}
+
 # 1. Download latest llama.cpp Windows Vulkan release (supports AMD RX 570 Vulkan + CPU hybrid)
 $llamaExe = Join-Path "$BaseDir\llama" "llama-server.exe"
 if (-not (Test-Path $llamaExe)) {
@@ -20,7 +40,7 @@ if (-not (Test-Path $llamaExe)) {
   if (-not $asset) { throw "Cannot find Windows Vulkan release archive." }
 
   $zipPath = Join-Path $BaseDir $asset.name
-  curl.exe -C - -L -o $zipPath $asset.browser_download_url
+  Invoke-ResumableDownload -Url $asset.browser_download_url -OutFile $zipPath -Label $asset.name
   Expand-Archive -Path $zipPath -DestinationPath "$BaseDir\llama" -Force
   Remove-Item $zipPath -Force
 
@@ -43,9 +63,6 @@ function Install-ModelVariant {
   $modelPath = Join-Path "$BaseDir\models" $ModelFile
   $batPath = Join-Path $BaseDir $BatName
 
-  Write-Host "==> Downloading ($Desc): $ModelFile" -ForegroundColor Green
-  curl.exe -C - -L -o $modelPath $modelUrl
-
   $batLines = @(
     "@echo off",
     "echo Starting $Desc (Port: $Port, Ctx: $CtxSize)...",
@@ -62,6 +79,8 @@ function Install-ModelVariant {
     "pause"
   )
   Set-Content -Path $batPath -Value $batLines -Encoding ASCII
+
+  Invoke-ResumableDownload -Url $modelUrl -OutFile $modelPath -Label "$Desc ($ModelFile)"
 }
 
 if ($ModelChoice -eq "both" -or $ModelChoice -eq "iq4") {
