@@ -457,7 +457,27 @@ export default {
 2. 安裝完成後依需求雙擊對應的啟動檔即可無縫切換（共用 Port `11435` 與模型別名，Roo Code 免改設定）：
    - 日常穩跑版：`D:\aiCoder\startCoder_IQ4_XS.bat`（上下文 `32768`）
    - 高精度試跑版：`D:\aiCoder\startCoder_Q4_K_M.bat`（上下文 `16384` 以節省記憶體）
-3. 在 **Roo Code / OpenCode** 選擇 `OpenAI Compatible`，Base URL 填 `http://127.0.0.1:11435/v1`，Model ID 填 `qwen3-coder-next` 即可使用（純 CPU/混合模式讀大檔首次思考約 1～3 分鐘，建議將請求 Timeout 調高）。
+3. 在 **Roo Code / OpenCode** 設定連線與自動批准：
+   - **API Provider**：選 `OpenAI Compatible`
+   - **Base URL**：`http://127.0.0.1:11435/v1`（區網或 Tailscale 請換成對應 IP，務必保留 `/v1`）
+   - **Model ID**：`qwen3-coder-next`（取消勾選 `Supports images`）
+   - **Context Window / Max Output**：`32768` / `4096`（或 `8192`），避免撞到長度限制
+   - **Auto-approve（免逐檔確認）**：在聊天框上方點開 `Auto-approve`，勾選 `Read`（讀檔）與視需求勾選 `Edit/Write`（改檔），建議保留 `Execute` 為手動確認；開啟後下完指令即可切換至其他視窗讓它在背景跑完。
+
+### 優化參數、背景無聲啟動與開機自啟
+
+- **單槽優化參數**（建議用於純 CPU / 舊顯卡穩定運行）：在 `.bat` 加入 `-np 1 -fa on`，可將 `--ctx-size 32768` 的系統提示詞快取固定下來，舊卡可設 `-ngl 0` 與 `-ngl 8` 實測比較速度。
+- **背景無聲執行（免開小黑窗）**：
+  ```powershell
+  Start-Process -WindowStyle Hidden -FilePath "D:\aiCoder\llama\llama-server.exe" -ArgumentList "-m D:\aiCoder\models\Huihui-Qwen3-Coder-Next-abliterated.IQ4_XS.gguf --host 192.168.0.232 --port 11435 --ctx-size 32768 -np 1 -fa on --threads 6 -ngl 0 --jinja --alias qwen3-coder-next"
+  ```
+  *(停止背景服務：`Stop-Process -Name llama-server`)*
+- **Windows 開機自動在背景啟動**（以系統管理員身分執行 PowerShell，免登入桌面即可連線）：
+  ```powershell
+  $action = New-ScheduledTaskAction -Execute "D:\aiCoder\llama\llama-server.exe" -Argument "-m D:\aiCoder\models\Huihui-Qwen3-Coder-Next-abliterated.IQ4_XS.gguf --host 192.168.0.232 --port 11435 --ctx-size 32768 -np 1 -fa on --threads 6 -ngl 0 --jinja --alias qwen3-coder-next"
+  $trigger = New-ScheduledTaskTrigger -AtStartup
+  Register-ScheduledTask -TaskName "LlamaCoderServer" -Action $action -Trigger $trigger -User "SYSTEM" -RunLevel Highest -Force
+  ```
 
 ### 家用分享器後方遠端連線（使用 Tailscale 加密穿透）
 
